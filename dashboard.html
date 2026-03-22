@@ -1,0 +1,587 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Recon SQLite Dashboard</title>
+  <style>
+    :root {
+      --bg: #f3efe6;
+      --panel: #fffaf0;
+      --ink: #11222d;
+      --muted: #4b5f69;
+      --accent: #0f766e;
+      --accent-2: #0b5f59;
+      --line: #d8d1c4;
+      --error: #9f1239;
+      --shadow: 0 10px 30px rgba(17, 34, 45, 0.1);
+      --font-ui: "IBM Plex Sans", "Segoe UI", sans-serif;
+      --font-mono: "IBM Plex Mono", "Consolas", monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: var(--font-ui);
+      color: var(--ink);
+      background:
+        radial-gradient(circle at 5% 20%, rgba(15, 118, 110, 0.16), transparent 35%),
+        radial-gradient(circle at 90% 10%, rgba(17, 34, 45, 0.12), transparent 30%),
+        linear-gradient(135deg, #f3efe6 0%, #efe6d7 100%);
+      padding: 20px;
+    }
+
+    .container {
+      max-width: 1100px;
+      margin: 0 auto;
+      display: grid;
+      gap: 16px;
+      animation: fadeIn 350ms ease-out;
+    }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      box-shadow: var(--shadow);
+      padding: 16px;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: clamp(1.3rem, 2.2vw, 2rem);
+      letter-spacing: 0.02em;
+    }
+
+    p {
+      margin: 8px 0 0;
+      color: var(--muted);
+      font-size: 0.95rem;
+    }
+
+    .controls {
+      display: grid;
+      gap: 12px;
+      grid-template-columns: repeat(12, 1fr);
+    }
+
+    .field {
+      display: grid;
+      gap: 6px;
+    }
+
+    .field label {
+      font-size: 0.82rem;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: var(--muted);
+      font-weight: 600;
+    }
+
+    select,
+    textarea,
+    button {
+      font: inherit;
+      border-radius: 10px;
+      border: 1px solid var(--line);
+      background: #fff;
+      color: var(--ink);
+    }
+
+    select,
+    textarea {
+      width: 100%;
+      padding: 10px;
+    }
+
+    textarea {
+      min-height: 130px;
+      resize: vertical;
+      font-family: var(--font-mono);
+      font-size: 0.9rem;
+      line-height: 1.45;
+    }
+
+    button {
+      cursor: pointer;
+      padding: 10px 14px;
+      background: var(--accent);
+      color: #fff;
+      border-color: transparent;
+      font-weight: 600;
+      transition: transform 120ms ease, background-color 120ms ease;
+    }
+
+    button:hover {
+      background: var(--accent-2);
+      transform: translateY(-1px);
+    }
+
+    button.secondary {
+      background: #e7ecef;
+      color: var(--ink);
+      border-color: var(--line);
+    }
+
+    .status {
+      margin-top: 8px;
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+
+    .status.error {
+      color: var(--error);
+      font-weight: 600;
+    }
+
+    .metrics {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 10px;
+    }
+
+    .metric {
+      background: #fff;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 10px;
+    }
+
+    .metric .name {
+      color: var(--muted);
+      font-size: 0.8rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    .metric .value {
+      margin-top: 4px;
+      font-size: 1.3rem;
+      font-weight: 700;
+    }
+
+    .table-wrap {
+      overflow: auto;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: #fff;
+    }
+
+    table {
+      border-collapse: collapse;
+      width: 100%;
+      min-width: 650px;
+    }
+
+    th,
+    td {
+      padding: 9px;
+      border-bottom: 1px solid #ece6db;
+      text-align: left;
+      font-size: 0.9rem;
+      white-space: nowrap;
+    }
+
+    th {
+      position: sticky;
+      top: 0;
+      background: #f6f2ea;
+      z-index: 1;
+      font-size: 0.8rem;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: #334f56;
+    }
+
+    .result-meta {
+      margin: 0 0 8px;
+      color: var(--muted);
+      font-size: 0.88rem;
+    }
+
+    .controls .span-4 {
+      grid-column: span 4;
+    }
+
+    .controls .span-8 {
+      grid-column: span 8;
+    }
+
+    .controls .span-12 {
+      grid-column: span 12;
+    }
+
+    .buttons {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    @media (max-width: 860px) {
+      .controls .span-4,
+      .controls .span-8,
+      .controls .span-12 {
+        grid-column: span 12;
+      }
+
+      table {
+        min-width: 520px;
+      }
+    }
+
+    @keyframes fadeIn {
+      from {
+        opacity: 0;
+        transform: translateY(6px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="container">
+    <section class="card">
+      <h1>Recon SQLite Dashboard</h1>
+      <p>Runs SQL directly in your browser against <code>db/recon.db</code>. Use presets or write your own query.</p>
+      <div id="loadStatus" class="status">Loading SQLite engine...</div>
+    </section>
+
+    <section class="card">
+      <div class="metrics" id="quickStats"></div>
+    </section>
+
+    <section class="card">
+      <div class="controls">
+        <div class="field span-4">
+          <label for="targetSelect">Target Domain</label>
+          <select id="targetSelect"></select>
+        </div>
+
+        <div class="field span-8">
+          <label for="presetSelect">Preset Query</label>
+          <select id="presetSelect"></select>
+        </div>
+
+        <div class="field span-12">
+          <label for="queryInput">SQL</label>
+          <textarea id="queryInput" spellcheck="false"></textarea>
+        </div>
+
+        <div class="span-12 buttons">
+          <button id="runBtn">Run Query</button>
+          <button id="resetBtn" class="secondary">Reset To Preset</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <p class="result-meta" id="resultMeta">No query executed yet.</p>
+      <div class="table-wrap">
+        <table>
+          <thead id="resultHead"></thead>
+          <tbody id="resultBody"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.10.3/sql-wasm.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+  <script>
+    const presetSelect = document.getElementById("presetSelect");
+    const targetSelect = document.getElementById("targetSelect");
+    const queryInput = document.getElementById("queryInput");
+    const resultMeta = document.getElementById("resultMeta");
+    const resultHead = document.getElementById("resultHead");
+    const resultBody = document.getElementById("resultBody");
+    const runBtn = document.getElementById("runBtn");
+    const resetBtn = document.getElementById("resetBtn");
+    const loadStatus = document.getElementById("loadStatus");
+    const quickStats = document.getElementById("quickStats");
+
+    let db;
+
+    const presets = [
+      {
+        name: "Summary counts for selected target",
+        sql: `SELECT
+  t.domain,
+  (SELECT COUNT(*) FROM subdomains s WHERE s.target_id = t.id) AS subdomains,
+  (SELECT COUNT(*) FROM dns_records dr JOIN subdomains s ON dr.subdomain_id = s.id WHERE s.target_id = t.id) AS dns_records,
+  (SELECT COUNT(*) FROM http_services h JOIN subdomains s ON h.subdomain_id = s.id WHERE s.target_id = t.id) AS http_services,
+  (SELECT COUNT(*) FROM open_ports p JOIN subdomains s ON p.subdomain_id = s.id WHERE s.target_id = t.id) AS open_ports
+FROM targets t
+WHERE t.domain = :target;`
+      },
+      {
+        name: "Live subdomains with open ports",
+        sql: `SELECT s.subdomain, h.status_code, h.title, p.port
+FROM subdomains s
+JOIN http_services h ON s.id = h.subdomain_id
+JOIN open_ports p ON s.id = p.subdomain_id
+JOIN targets t ON s.target_id = t.id
+WHERE t.domain = :target
+ORDER BY s.subdomain, p.port
+LIMIT 200;`
+      },
+      {
+        name: "Non-standard ports (not 80/443)",
+        sql: `SELECT s.subdomain, p.port
+FROM open_ports p
+JOIN subdomains s ON p.subdomain_id = s.id
+JOIN targets t ON s.target_id = t.id
+WHERE t.domain = :target AND p.port NOT IN (80, 443)
+ORDER BY p.port, s.subdomain;`
+      },
+      {
+        name: "HTTP errors (>= 400)",
+        sql: `SELECT s.subdomain, h.url, h.status_code, h.title
+FROM http_services h
+JOIN subdomains s ON h.subdomain_id = s.id
+JOIN targets t ON s.target_id = t.id
+WHERE t.domain = :target AND h.status_code >= 400
+ORDER BY h.status_code DESC, s.subdomain
+LIMIT 200;`
+      },
+      {
+        name: "Top technologies",
+        sql: `SELECT h.tech, COUNT(*) AS count
+FROM http_services h
+JOIN subdomains s ON h.subdomain_id = s.id
+JOIN targets t ON s.target_id = t.id
+WHERE t.domain = :target AND h.tech != ''
+GROUP BY h.tech
+ORDER BY count DESC
+LIMIT 50;`
+      },
+      {
+        name: "IPs hosting multiple subdomains",
+        sql: `SELECT dr.value AS ip, COUNT(*) AS sub_count, GROUP_CONCAT(s.subdomain) AS subdomains
+FROM dns_records dr
+JOIN subdomains s ON dr.subdomain_id = s.id
+JOIN targets t ON s.target_id = t.id
+WHERE t.domain = :target AND dr.record_type = 'A'
+GROUP BY dr.value
+HAVING sub_count > 1
+ORDER BY sub_count DESC
+LIMIT 100;`
+      },
+      {
+        name: "Unique ports and frequency",
+        sql: `SELECT p.port, COUNT(*) AS count
+FROM open_ports p
+JOIN subdomains s ON p.subdomain_id = s.id
+JOIN targets t ON s.target_id = t.id
+WHERE t.domain = :target
+GROUP BY p.port
+ORDER BY count DESC, p.port;`
+      },
+      {
+        name: "Custom query starter",
+        sql: `SELECT t.domain, s.subdomain, h.url, h.status_code, p.port
+FROM targets t
+LEFT JOIN subdomains s ON s.target_id = t.id
+LEFT JOIN http_services h ON h.subdomain_id = s.id
+LEFT JOIN open_ports p ON p.subdomain_id = s.id
+WHERE t.domain = :target
+LIMIT 50;`
+      }
+    ];
+
+    function setStatus(message, isError = false) {
+      loadStatus.textContent = message;
+      loadStatus.classList.toggle("error", isError);
+    }
+
+    function escapeHtml(value) {
+      return String(value)
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;")
+        .replaceAll('"', "&quot;")
+        .replaceAll("'", "&#39;");
+    }
+
+    function renderTable(columns, rows) {
+      resultHead.innerHTML = "";
+      resultBody.innerHTML = "";
+
+      const headerRow = document.createElement("tr");
+      for (const col of columns) {
+        const th = document.createElement("th");
+        th.innerHTML = escapeHtml(col);
+        headerRow.appendChild(th);
+      }
+      resultHead.appendChild(headerRow);
+
+      const frag = document.createDocumentFragment();
+      for (const row of rows) {
+        const tr = document.createElement("tr");
+        for (const col of columns) {
+          const td = document.createElement("td");
+          td.innerHTML = escapeHtml(row[col] ?? "");
+          tr.appendChild(td);
+        }
+        frag.appendChild(tr);
+      }
+      resultBody.appendChild(frag);
+    }
+
+    function currentPresetSql() {
+      const selected = presets[Number(presetSelect.value)] || presets[0];
+      return selected.sql;
+    }
+
+    function withTarget(sql, target) {
+      return sql.replaceAll(":target", `'${String(target).replaceAll("'", "''")}'`);
+    }
+
+    function runQuery() {
+      if (!db) {
+        setStatus("Database is not loaded yet.", true);
+        return;
+      }
+
+      const sqlText = queryInput.value.trim();
+      if (!sqlText) {
+        setStatus("Please enter a SQL query.", true);
+        return;
+      }
+
+      const selectedTarget = targetSelect.value;
+      const finalSql = withTarget(sqlText, selectedTarget);
+
+      try {
+        const started = performance.now();
+        const result = db.exec(finalSql);
+        const elapsed = (performance.now() - started).toFixed(2);
+
+        if (result.length === 0) {
+          resultMeta.textContent = `Query OK (${elapsed} ms). No result set returned.`;
+          resultHead.innerHTML = "";
+          resultBody.innerHTML = "";
+          setStatus("Query executed.");
+          return;
+        }
+
+        const first = result[0];
+        const columns = first.columns;
+        const rows = first.values.map((values) => {
+          const rowObj = {};
+          columns.forEach((col, idx) => {
+            rowObj[col] = values[idx];
+          });
+          return rowObj;
+        });
+
+        renderTable(columns, rows);
+        resultMeta.textContent = `Returned ${rows.length} row(s) in ${elapsed} ms.`;
+        setStatus("Query executed.");
+      } catch (error) {
+        resultMeta.textContent = "Query failed.";
+        setStatus(`SQL error: ${error.message}`, true);
+      }
+    }
+
+    function fillTargets() {
+      const rows = db.exec("SELECT domain FROM targets ORDER BY domain ASC;");
+      targetSelect.innerHTML = "";
+
+      if (!rows.length || !rows[0].values.length) {
+        const option = document.createElement("option");
+        option.value = "";
+        option.textContent = "No targets found";
+        targetSelect.appendChild(option);
+        targetSelect.disabled = true;
+        runBtn.disabled = true;
+        setStatus("No targets found in db/recon.db", true);
+        return;
+      }
+
+      const domains = rows[0].values.map((v) => v[0]);
+      for (const domain of domains) {
+        const option = document.createElement("option");
+        option.value = domain;
+        option.textContent = domain;
+        targetSelect.appendChild(option);
+      }
+    }
+
+    function fillPresets() {
+      presetSelect.innerHTML = "";
+      presets.forEach((preset, idx) => {
+        const option = document.createElement("option");
+        option.value = String(idx);
+        option.textContent = preset.name;
+        presetSelect.appendChild(option);
+      });
+      queryInput.value = currentPresetSql();
+    }
+
+    function renderQuickStats() {
+      const queries = [
+        ["Targets", "SELECT COUNT(*) FROM targets;"],
+        ["Subdomains", "SELECT COUNT(*) FROM subdomains;"],
+        ["DNS Records", "SELECT COUNT(*) FROM dns_records;"],
+        ["HTTP Services", "SELECT COUNT(*) FROM http_services;"],
+        ["Open Ports", "SELECT COUNT(*) FROM open_ports;"]
+      ];
+
+      const html = [];
+      for (const [label, sql] of queries) {
+        const result = db.exec(sql);
+        const value = result[0]?.values?.[0]?.[0] ?? 0;
+        html.push(`<article class="metric"><div class="name">${escapeHtml(label)}</div><div class="value">${escapeHtml(value)}</div></article>`);
+      }
+      quickStats.innerHTML = html.join("");
+    }
+
+    async function initDashboard() {
+      try {
+        const SQL = await initSqlJs({
+          locateFile: (file) => `https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.10.3/${file}`
+        });
+
+        const response = await fetch("./db/recon.db", { cache: "no-store" });
+        if (!response.ok) {
+          throw new Error(`Could not fetch db/recon.db (HTTP ${response.status}).`);
+        }
+
+        const buffer = await response.arrayBuffer();
+        db = new SQL.Database(new Uint8Array(buffer));
+
+        fillTargets();
+        fillPresets();
+        renderQuickStats();
+        runQuery();
+        setStatus("Ready.");
+      } catch (error) {
+        setStatus(`Failed to load dashboard: ${error.message}`, true);
+      }
+    }
+
+    presetSelect.addEventListener("change", () => {
+      queryInput.value = currentPresetSql();
+    });
+
+    runBtn.addEventListener("click", runQuery);
+
+    resetBtn.addEventListener("click", () => {
+      queryInput.value = currentPresetSql();
+      runQuery();
+    });
+
+    targetSelect.addEventListener("change", () => {
+      runQuery();
+    });
+
+    initDashboard();
+  </script>
+</body>
+</html>

@@ -38,6 +38,42 @@ recon/
 ./recon.sh -d example.com -st 100 -dt 300 -ht 200 -nr 2000 -o ./my_output -db ./my.db
 ```
 
+## Simple HTML Dashboard
+
+A lightweight dashboard is available at `dashboard.html`. It reads from `db/recon.db` and runs SQL in-browser using `sql.js`.
+
+### Start the dashboard
+
+Run from the project root:
+
+```bash
+python3 -m http.server 8000
+```
+
+Then open:
+
+```text
+http://localhost:8000/dashboard.html
+```
+
+### What it gives you
+
+- Target selector (pulls domains from `targets` table)
+- Ready-to-run useful preset queries
+- Custom SQL editor so you can run any query
+- Result table with row count and execution time
+
+### Preset queries included
+
+- Summary counts for selected target
+- Live subdomains with open ports
+- Non-standard ports (not 80/443)
+- HTTP errors (`status_code >= 400`)
+- Top technologies
+- IPs hosting multiple subdomains
+- Unique ports and frequency
+- Custom query starter
+
 ## Verification
 
 - ✅ `bash -n recon.sh` — syntax check passed
